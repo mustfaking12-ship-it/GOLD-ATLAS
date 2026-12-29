@@ -1,0 +1,28 @@
+# Virtual environment & caches
+.venv/
+venv/
+__pycache__/
+*.pyc
+*.pyo
+.pytest_cache/
+.mypy_cache/
+
+# Secrets & local environment
+.env
+.env.*
+!.env.example
+
+# Runtime databases, logs, and large historical CSV datasets
+data/
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+*.log
+
+# OS / Editor files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

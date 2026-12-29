@@ -1,0 +1,818 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>GOLD ATLAS — MT5 Auto-Trading Bot</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet" />
+  <script src="https://unpkg.com/lightweight-charts@4.2.0/dist/lightweight-charts.standalone.production.js"></script>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Sidebar -->
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="brand-icon">Au</div>
+        <div>
+          <div class="brand-title">GOLD ATLAS</div>
+          <div class="brand-sub">MT5 Auto-Trader v4.1</div>
+        </div>
+      </div>
+
+      <nav class="nav">
+        <button class="nav-btn active" data-tab="dashboard">📊 لوحة التحكم المباشرة</button>
+        <button class="nav-btn" data-tab="strategies">🧠 الاستراتيجيات</button>
+        <button class="nav-btn" data-tab="backtest">🔬 مختبر الباكتست</button>
+        <button class="nav-btn" data-tab="risk">🛡️ المخاطر وتيليغرام</button>
+        <button class="nav-btn" data-tab="journal">📜 الصفقات وسجل القرارات</button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div class="conn-pill" id="wsStatusPill">
+          <span class="dot"></span>
+          <span id="wsStatusText">جاري الاتصال...</span>
+        </div>
+        <div class="mt5-mini" id="mt5MiniInfo">MT5: جاري الفحص...</div>
+        <div class="mt5-mini mono" id="healthMiniInfo">Uptime: 0s</div>
+        <button class="btn btn-ghost btn-sm" id="btnReconnectMt5">🔄 إعادة ربط MT5</button>
+      </div>
+    </aside>
+
+    <!-- Main Workspace -->
+    <main class="main">
+      <!-- Top Header -->
+      <header class="topbar">
+        <div class="ticker-strip">
+          <div class="ticker-symbol" id="hdrSymbol">XAUUSD</div>
+          <div class="ticker-item">
+            <span class="lbl">Bid</span>
+            <span class="val mono" id="hdrBid">—</span>
+          </div>
+          <div class="ticker-item">
+            <span class="lbl">Ask</span>
+            <span class="val mono" id="hdrAsk">—</span>
+          </div>
+          <div class="ticker-item">
+            <span class="lbl">Spread</span>
+            <span class="val mono" id="hdrSpread">—</span>
+          </div>
+          <span class="badge badge-demo" id="hdrAccountMode">DEMO</span>
+          <span class="badge badge-ok hidden" id="hdrNewsBadge"></span>
+        </div>
+
+        <div class="controls-strip">
+          <div class="mode-group" id="modeGroup">
+            <button class="mode-btn" data-mode="STOPPED">⏹ متوقف</button>
+            <button class="mode-btn" data-mode="PAPER">🧪 ورقي PAPER</button>
+            <button class="mode-btn mode-live" data-mode="LIVE">⚡ حقيقي LIVE</button>
+          </div>
+          <button class="btn btn-danger" id="btnKillSwitch">🚨 KILL SWITCH</button>
+        </div>
+      </header>
+
+      <!-- Kill Switch Alert Banner -->
+      <div class="kill-banner hidden" id="killBanner">
+        <div>
+          <strong>🚨 زر الطوارئ KILL SWITCH مفعّل — التداول الآلي موقوف بالكامل!</strong>
+          <span id="killBannerReason"></span>
+        </div>
+        <button class="btn btn-outline-light btn-sm" id="btnResetKill">إعادة تفعيل البوت (Reset)</button>
+      </div>
+
+      <!-- Algo Trading Disabled Warning Banner -->
+      <div class="kill-banner hidden" id="algoDisabledBanner" style="background: rgba(245, 158, 11, 0.16); border-color: #f59e0b; color: #fde68a;">
+        <div>
+          <strong>⚠️ التداول الآلي (Algo Trading) معطّل داخل MetaTrader 5!</strong>
+          <span>افتح منصة MetaTrader 5 EXNESS واضغط على زر Algo Trading في الشريط العلوي ليتمكن البوت من تنفيذ صفقات LIVE.</span>
+        </div>
+      </div>
+
+      <!-- Toast Notifications -->
+      <div id="toastContainer" class="toast-container"></div>
+
+      <!-- TAB 1: DASHBOARD -->
+      <section class="tab-panel active" id="tab-dashboard">
+        <div class="watchlist-strip" id="watchlistStrip"></div>
+
+        <div class="kpi-grid">
+          <div class="card kpi">
+            <div class="kpi-label">رصيد MT5 الفعلي (<span id="kpiServer">—</span>)</div>
+            <div class="kpi-value mono" id="kpiMt5Balance">$0.00</div>
+            <div class="kpi-sub">Equity: <span class="mono" id="kpiMt5Equity">$0.00</span> · هامش حر: <span class="mono" id="kpiMt5FreeMargin">$0.00</span></div>
+          </div>
+          <div class="card kpi">
+            <div class="kpi-label">المحفظة الورقية (Paper Wallet)</div>
+            <div class="kpi-value mono" id="kpiPaperEquity">$1,000.00</div>
+            <div class="kpi-sub">الرصيد: <span class="mono" id="kpiPaperBalance">$1,000.00</span> · العائم: <span class="mono" id="kpiPaperFloating">$0.00</span></div>
+          </div>
+          <div class="card kpi">
+            <div class="kpi-label">التراجع اليومي / الشهري / الكلي</div>
+            <div class="kpi-value mono" id="kpiDailyDd">0.00%</div>
+            <div class="kpi-sub">الشهري: <span class="mono" id="kpiMonthlyDd">0.00%</span> (حد <span class="mono" id="kpiMaxMonthlyDd">5.0%</span>) · الكلي: <span class="mono" id="kpiTotalDd">0.00%</span></div>
+          </div>
+          <div class="card kpi">
+            <div class="kpi-label">الصفقات المفتوحة / الربح الشهري</div>
+            <div class="kpi-value mono" id="kpiOpenCount">0</div>
+            <div class="kpi-sub">اليومي: <span class="mono" id="kpiDailyRealized">$0.00</span> · الشهري: <span class="mono" id="kpiMonthlyRealized">$0.00</span></div>
+          </div>
+        </div>
+
+        <!-- v4.0 Personal Account Goal Tracker, Floating Shield & Broker Symbol Map -->
+        <div class="card goal-shield-card" id="goalShieldCard">
+          <div class="card-header">
+            <div>
+              <h2>🎯 مسار هدف <span class="mono" id="goalTargetTitle">$1,000</span> شهرياً ودرع الحماية الشخصي</h2>
+              <span class="muted" id="goalSubtitle">تتبّع حي لنمو حسابك الشخصي، هامش الإغلاق التلقائي للخسارة العائمة، وخريطة رموز الوسيط المتصل</span>
+            </div>
+            <div class="btn-row">
+              <span class="badge badge-ok" id="ddThrottleBadge">✅ مخاطرة طبيعية (1.0x)</span>
+              <span class="badge badge-demo" id="floatShieldBadge">🛡️ درع السيولة العائمة نشط</span>
+            </div>
+          </div>
+          <div class="goal-grid">
+            <div class="goal-box">
+              <div class="goal-row">
+                <span class="muted">ربح الشهر الحالي مقابل الهدف</span>
+                <strong class="mono" id="goalMonthlyText">$0.00 / $1,000</strong>
+              </div>
+              <div class="radar-bar-track"><div class="radar-bar-fill ready" id="goalMonthlyBar" style="width:0%"></div></div>
+              <div class="goal-sub">القدرة الشهرية لرصيدك الحالي: <strong class="mono" id="goalMonthlyPower">$0/شهر</strong> · الرصيد المطلوب للهدف: <strong class="mono" id="goalRequiredBal">$0</strong></div>
+            </div>
+            <div class="goal-box">
+              <div class="goal-row">
+                <span class="muted">هامش درع الإغلاق الطارئ (Floating Shield)</span>
+                <strong class="mono" id="shieldBufferText">يومي 3.50% · كلي 7.50%</strong>
+              </div>
+              <div class="radar-bar-track"><div class="radar-bar-fill cash" id="shieldSafetyBar" style="width:100%"></div></div>
+              <div class="goal-sub">المخاطرة الفعلية الآن: <strong class="mono" id="shieldEffRisk">0.75%</strong> · قفل الحد الأدنى للعقد: <strong class="mono" id="shieldMinLotCap">2.5x</strong></div>
+            </div>
+          </div>
+          <div class="broker-map-strip" id="brokerSymbolMapStrip">
+            <span class="muted">جاري فحص رموز الوسيط المتصل...</span>
+          </div>
+        </div>
+
+        <div class="card" id="marketRadarCard">
+          <div class="card-header">
+            <div>
+              <h2>📡 رادار جاهزية السوق (<span id="radarOverallTitle">جاري الفحص...</span>)</h2>
+              <span class="muted" id="radarOverallSub">يراقب مسافة كل أصل عن خط الاتجاه المؤسساتي D1 SMA200 لحماية رأس المال من السوق الهابط</span>
+            </div>
+            <div class="btn-row">
+              <span class="badge badge-demo" id="radarOverallBadge">CASH PROTECT</span>
+              <button class="btn btn-ghost btn-sm" id="btnRefreshRadar">↻ تحديث الرادار</button>
+            </div>
+          </div>
+          <div class="radar-grid" id="marketRadarGrid">
+            <div class="muted">جاري قراءة مستويات D1 SMA200 من MT5...</div>
+          </div>
+        </div>
+
+        <div class="card chart-card">
+          <div class="card-header">
+            <div>
+              <h2>الشارت المباشر (<span id="chartSymbol">XAUUSD</span>)</h2>
+              <span class="muted">اضغط على أي أصل في الشريط أعلاه لتبديل الشارت ومستويات الاستراتيجيات فوراً</span>
+            </div>
+            <div class="tf-group" id="tfGroup">
+              <button class="tf-btn active" data-tf="M5">M5</button>
+              <button class="tf-btn" data-tf="M15">M15</button>
+              <button class="tf-btn" data-tf="M30">M30</button>
+              <button class="tf-btn" data-tf="H1">H1</button>
+              <button class="tf-btn" data-tf="H4">H4</button>
+              <button class="tf-btn" data-tf="D1">D1</button>
+              <button class="btn btn-ghost btn-sm" id="btnRefreshChart">↻ تحديث</button>
+            </div>
+          </div>
+          <div id="liveChart" class="chart-box"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <h2>الصفقات المفتوحة حالياً</h2>
+            <span class="muted">يشمل صفقات الورقي PAPER وصفقات MT5 الحية</span>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>التذكرة</th>
+                  <th>الوضع</th>
+                  <th>الرمز</th>
+                  <th>الاستراتيجية</th>
+                  <th>الاتجاه</th>
+                  <th>الحجم</th>
+                  <th>الدخول</th>
+                  <th>الحالي</th>
+                  <th>SL / TP</th>
+                  <th>الربح (USD)</th>
+                  <th>إجراء</th>
+                </tr>
+              </thead>
+              <tbody id="openPositionsBody">
+                <tr><td colspan="11" class="empty">لا توجد صفقات مفتوحة حالياً</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 2: STRATEGIES -->
+      <section class="tab-panel" id="tab-strategies">
+        <div class="section-intro card">
+          <h2>استراتيجيات GOLD ATLAS الموحّدة</h2>
+          <p class="muted">نفس كود الاستراتيجية يعمل في مختبر الباكتست وفي التداول الورقي PAPER والحي LIVE بدون أي اختلاف. انتبه إلى شارة دورة الحياة (<code>hypothesis</code> تعني فرضية بحثية لم تثبت بعد على عينة متعددة السنوات).</p>
+        </div>
+        <div class="strategies-grid" id="strategiesGrid"></div>
+      </section>
+
+      <!-- TAB 3: BACKTEST LAB -->
+      <section class="tab-panel" id="tab-backtest">
+        <div class="card">
+          <div class="card-header">
+            <h2>🔬 مختبر الباكتست والتحقق (بيانات MT5 التاريخية)</h2>
+            <span class="muted">محاكاة بدون Lookahead + سبريد وعمولة + تقسيم Out-of-Sample + فترة ثقة 95%</span>
+          </div>
+          <form id="backtestForm" class="form-grid">
+            <label>الاستراتيجية
+              <select id="btStrategy">
+                <option value="h1_donchian_adx_daytrade">🏆 داي تريدنج دونشيان 20 + ADX ثنائي الاتجاه (H1 مثبتة OOS — XAUUSD/USTEC)</option>
+                <option value="h1_supertrend_adx_daytrade">🏆 داي تريدنج SuperTrend(10,3) + ADX ثنائي الاتجاه (H1 مثبتة OOS — USTEC/XAUUSD)</option>
+                <option value="h1_keltner_adx_daytrade">⚡ داي تريدنج قناة كيلتنر + ADX للداكس الألماني (H1 — DE40 شراء وبيع)</option>
+                <option value="m30_keltner_adx_scalp">⚡ سكالبينغ قناة كيلتنر M30 + ADX صفر تبييت (M30 — USTEC)</option>
+                <option value="h4_donchian_bidir_adx">⭐ دونشيان 20 ثنائي الاتجاه ADX (مثبتة OOS — XAUUSD/XAGUSD شراء وبيع)</option>
+                <option value="vwap_ema_scalp_m15">⚡ سكالبينغ VWAP + EMA(9/21/50) المؤسساتي (M15 — XAUUSD)</option>
+                <option value="h4_donchian_regime">⭐ اختراق دونشيان 40 على H4 بفلتر D1 SMA200 (مثبتة OOS — XAUUSD/USTEC)</option>
+                <option value="d1_ibs_rsi2_combo">⭐ ارتداد IBS + RSI(2) المزدوج للمؤشرات D1 (مثبتة OOS — US500/USTEC)</option>
+                <option value="d1_turnaround_tuesday">⭐ ارتداد الثلاثاء المؤسساتي لـ US500 (مثبتة OOS — US500)</option>
+                <option value="h4_rsi3_snapback">⭐ ارتداد RSI(3) على H4 للمؤشرات (مثبتة OOS — US500/USTEC)</option>
+                <option value="h1_mtf_pullback">⭐ ارتداد الاتجاه متعدد الفريمات H1/D1 (مثبتة OOS — XAUUSD/USTEC)</option>
+                <option value="d1_macro_breakout">⭐ اختراق الاتجاه اليومي + وقف ATR متحرك (مثبتة OOS — XAUUSD)</option>
+                <option value="d1_turn_of_month">⭐ تدفقات نهاية وبداية الشهر D1 (مثبتة OOS — XAUUSD)</option>
+                <option value="d1_rsi2_dip_buy">⭐ شراء تصحيحات RSI(2) اليومية (مثبتة OOS — US500/USTEC)</option>
+                <option value="donchian_h4">اتجاه دونشيان القديم (Donchian H4 — فرضية)</option>
+                <option value="orb_ny">اختراق نطاق نيويورك (ORB M5 — فرضية)</option>
+                <option value="vol_compression_m15">اختراق ضغط التذبذب (M15 — فرضية)</option>
+              </select>
+            </label>
+            <label>الأصل / الزوج (Symbol)
+              <select id="btSymbol">
+                <option value="US500">US500 (S&P 500)</option>
+                <option value="USTEC">USTEC (Nasdaq 100)</option>
+                <option value="XAUUSD" selected>XAUUSD (الذهب)</option>
+                <option value="XAGUSD">XAGUSD (الفضة)</option>
+                <option value="DE40">DE40 (DAX 40)</option>
+                <option value="EURUSD">EURUSD</option>
+                <option value="USDJPY">USDJPY</option>
+                <option value="GBPUSD">GBPUSD</option>
+              </select>
+            </label>
+            <label>عدد الأيام التاريخية (حتى 5500 يوم / 15 سنة من MT5)
+              <input type="number" id="btDays" value="1460" min="15" max="5500" />
+            </label>
+            <label>رأس المال الابتدائي (USD)
+              <input type="number" id="btBalance" value="10000" min="100" step="100" />
+            </label>
+            <label>نسبة المخاطرة لكل صفقة (%)
+              <input type="number" id="btRiskPct" value="0.5" min="0.05" max="5" step="0.05" />
+            </label>
+            <label>العمولة ($/أونصة لكل جانب)
+              <input type="number" id="btComm" value="0.10" min="0" max="5" step="0.05" />
+            </label>
+            <label>الانزلاق السعري ($/أونصة)
+              <input type="number" id="btSlip" value="0.05" min="0" max="5" step="0.05" />
+            </label>
+            <label>التبييت الليلي Swap ($/أونصة/ليلة)
+              <input type="number" id="btSwap" value="0.25" min="0" max="5" step="0.05" />
+            </label>
+            <label>نسبة عينة Out-of-Sample
+              <input type="number" id="btOos" value="0.30" min="0" max="0.5" step="0.05" />
+            </label>
+            <div class="form-actions">
+              <button type="submit" class="btn btn-gold" id="btnRunBacktest">▶ تشغيل الباكتست الآن</button>
+            </div>
+          </form>
+        </div>
+
+        <div id="btResultsArea" class="hidden">
+          <div class="kpi-grid" id="btKpiGrid"></div>
+
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h3>منحنى الرصيد (Equity Curve)</h3>
+                <span class="muted mono" id="btRunMeta"></span>
+              </div>
+              <div class="btn-row">
+                <span class="badge" id="btCiBadge"></span>
+                <a class="btn btn-ghost btn-sm hidden" id="btnExportBtJson" href="#" download>⬇️ تصدير JSON</a>
+              </div>
+            </div>
+            <div id="btEquityChart" class="chart-box-sm"></div>
+          </div>
+
+          <div class="two-col">
+            <div class="card">
+              <h3>نتائج In-Sample (التدريب)</h3>
+              <div id="btIsSummary" class="kv-list"></div>
+            </div>
+            <div class="card">
+              <h3>نتائج Out-of-Sample (خارج العينة)</h3>
+              <div id="btOosSummary" class="kv-list"></div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <h3>سجل صفقات الباكتست</h3>
+              <span class="muted">آخر 250 صفقة</span>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>#</th>
+                    <th>الاتجاه</th>
+                    <th>اللوت</th>
+                    <th>تاريخ الدخول</th>
+                    <th>الدخول</th>
+                    <th>الخروج</th>
+                    <th>الصافي (USD)</th>
+                    <th>سبب الخروج</th>
+                  </tr>
+                </thead>
+                <tbody id="btTradesBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <h2>📊 باكتست المحفظة متعددة الأصول والاستقرار الشهري (Multi-Asset Monthly Portfolio)</h2>
+            <span class="muted">يجمع الذهب + المؤشرات الأمريكية لتوليد أرباح شهرية مستمرة مع حد خسارة شهري وحماية من التداخل</span>
+          </div>
+          <form id="portfolioBtForm" class="stack-form">
+            <div class="btn-row" id="pfPairChecks">
+              <label class="checkbox-row"><input type="checkbox" data-sid="h1_donchian_adx_daytrade" data-sym="XAUUSD" checked /><span>🏆 H1 Donchian-20 DayTrade × XAUUSD</span></label>
+              <label class="checkbox-row"><input type="checkbox" data-sid="h1_donchian_adx_daytrade" data-sym="USTEC" checked /><span>🏆 H1 Donchian-20 DayTrade × USTEC</span></label>
+              <label class="checkbox-row"><input type="checkbox" data-sid="h1_supertrend_adx_daytrade" data-sym="USTEC" checked /><span>🏆 H1 SuperTrend DayTrade × USTEC</span></label>
+              <label class="checkbox-row"><input type="checkbox" data-sid="h1_supertrend_adx_daytrade" data-sym="XAUUSD" checked /><span>🏆 H1 SuperTrend DayTrade × XAUUSD</span></label>
+              <label class="checkbox-row"><input type="checkbox" data-sid="h1_keltner_adx_daytrade" data-sym="DE40" checked /><span>⚡ H1 Keltner DayTrade × DE40</span></label>
+              <label class="checkbox-row"><input type="checkbox" data-sid="m30_keltner_adx_scalp" data-sym="USTEC" checked /><span>⚡ M30 Keltner Scalp × USTEC</span></label>
+              <label class="checkbox-row"><input type="checkbox" data-sid="h4_donchian_bidir_adx" data-sym="XAUUSD" checked /><span>⭐ H4 BiDir Donchian × XAUUSD</span></label>
+              <label class="checkbox-row"><input type="checkbox" data-sid="h4_donchian_bidir_adx" data-sym="XAGUSD" checked /><span>⭐ H4 BiDir Donchian × XAGUSD</span></label>
+              <label class="checkbox-row"><input type="checkbox" data-sid="vwap_ema_scalp_m15" data-sym="XAUUSD" checked /><span>⚡ M15 VWAP Scalp × XAUUSD</span></label>
+              <label class="checkbox-row"><input type="checkbox" data-sid="h4_donchian_regime" data-sym="XAUUSD" checked /><span>🆕 H4 Donchian-40 × XAUUSD</span></label>
+              <label class="checkbox-row"><input type="checkbox" data-sid="h4_donchian_regime" data-sym="USTEC" checked /><span>🆕 H4 Donchian-40 × USTEC</span></label>
+              <label class="checkbox-row"><input type="checkbox" data-sid="d1_ibs_rsi2_combo" data-sym="US500" checked /><span>🆕 D1 IBS+RSI2 × US500</span></label>
+              <label class="checkbox-row"><input type="checkbox" data-sid="d1_ibs_rsi2_combo" data-sym="USTEC" checked /><span>🆕 D1 IBS+RSI2 × USTEC</span></label>
+              <label class="checkbox-row"><input type="checkbox" data-sid="d1_turnaround_tuesday" data-sym="US500" checked /><span>🆕 Turnaround Tue × US500</span></label>
+              <label class="checkbox-row"><input type="checkbox" data-sid="h4_rsi3_snapback" data-sym="US500" checked /><span>⭐ H4 RSI3 × US500</span></label>
+              <label class="checkbox-row"><input type="checkbox" data-sid="h4_rsi3_snapback" data-sym="USTEC" checked /><span>⭐ H4 RSI3 × USTEC</span></label>
+              <label class="checkbox-row"><input type="checkbox" data-sid="h1_mtf_pullback" data-sym="XAUUSD" checked /><span>⭐ H1 Pullback × XAUUSD</span></label>
+              <label class="checkbox-row"><input type="checkbox" data-sid="h1_mtf_pullback" data-sym="USTEC" checked /><span>🆕 H1 Pullback × USTEC</span></label>
+              <label class="checkbox-row"><input type="checkbox" data-sid="d1_macro_breakout" data-sym="XAUUSD" checked /><span>⭐ D1 Breakout × XAUUSD</span></label>
+              <label class="checkbox-row"><input type="checkbox" data-sid="d1_turn_of_month" data-sym="XAUUSD" checked /><span>⭐ Turn-of-Month × XAUUSD</span></label>
+              <label class="checkbox-row"><input type="checkbox" data-sid="d1_rsi2_dip_buy" data-sym="US500" /><span>D1 RSI2 × US500</span></label>
+              <label class="checkbox-row"><input type="checkbox" data-sid="d1_rsi2_dip_buy" data-sym="USTEC" /><span>D1 RSI2 × USTEC</span></label>
+            </div>
+            <div class="form-grid">
+              <label>عدد الأيام التاريخية (3000 ≈ 8 سنوات)
+                <input type="number" id="pfDays" value="3000" min="60" max="5500" />
+              </label>
+              <label>رأس المال الابتدائي (USD)
+                <input type="number" id="pfBalance" value="1000" min="100" step="100" />
+              </label>
+              <label>نسبة المخاطرة لكل صفقة (%)
+                <input type="number" id="pfRiskPct" value="0.75" min="0.05" max="5" step="0.05" />
+              </label>
+              <label>حد الخسارة الشهري (%)
+                <input type="number" id="pfMonthlyCap" value="5.0" min="0.5" max="30" step="0.5" />
+              </label>
+              <label class="checkbox-row" style="padding-bottom: 8px;">
+                <input type="checkbox" id="pfPreventSameSym" checked />
+                <span>صفقة واحدة لكل أصل (يسمح بـ XAUUSD + US500 معاً)</span>
+              </label>
+              <div class="form-actions">
+                <button type="submit" class="btn btn-gold" id="btnRunPortfolioBt">📊 تشغيل باكتست المحفظة الشهرية</button>
+              </div>
+            </div>
+          </form>
+
+          <div id="pfResultsArea" class="hidden" style="margin-top: 16px;">
+            <div class="kpi-grid" id="pfKpiGrid" style="margin-bottom: 14px;"></div>
+            <div id="pfEquityChart" class="chart-box-sm" style="margin-bottom: 14px;"></div>
+
+            <div style="margin-bottom: 16px;">
+              <h3>📅 خريطة الأرباح الشهرية (Monthly PnL Heatmap — آخر 36 شهراً)</h3>
+              <div class="monthly-heatmap" id="pfMonthlyHeatmap"></div>
+            </div>
+
+            <div class="two-col">
+              <div>
+                <h3>مساهمة كل مسار (استراتيجية × أصل)</h3>
+                <div class="table-wrap">
+                  <table>
+                    <thead><tr><th>المسار</th><th>الفريم</th><th>الصفقات المقبولة</th><th>الصافي</th><th>PF</th></tr></thead>
+                    <tbody id="pfStratBody"></tbody>
+                  </table>
+                </div>
+              </div>
+              <div>
+                <h3>الأداء المجمّع سنة بسنة</h3>
+                <div class="table-wrap">
+                  <table>
+                    <thead><tr><th>السنة</th><th>الصفقات</th><th>الرابحة</th><th>الصافي (USD)</th></tr></thead>
+                    <tbody id="pfYearlyBody"></tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- v4.0 Empirical Monte Carlo Personal Account Growth Simulator -->
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h2>📈 محاكي النمو التراكمي للحساب الشخصي نحو $1,000 شهرياً (Empirical Monte Carlo)</h2>
+              <span class="muted">يعتمد على التوزيع الفعلي لـ 48 شهراً حقيقياً (OOS 2023-2026) مع سقف خسارة شهري وتقليص المخاطرة التلقائي عند التراجع</span>
+            </div>
+          </div>
+          <form id="goalSimForm" class="form-grid">
+            <label>رأس المال الحالي (USD)
+              <input type="number" id="gsStartBal" value="1000" min="100" step="100" />
+            </label>
+            <label>إضافة شهرية اختيارية (USD)
+              <input type="number" id="gsMonthlyDep" value="200" min="0" step="50" />
+            </label>
+            <label>نسبة المخاطرة لكل صفقة (%)
+              <input type="number" id="gsRiskPct" value="0.75" min="0.25" max="2.0" step="0.05" />
+            </label>
+            <label>الهدف الشهري المطلوب (USD)
+              <input type="number" id="gsGoalUsd" value="1000" min="50" step="50" />
+            </label>
+            <label>الأفق الزمني (عدد الأشهر)
+              <input type="number" id="gsHorizon" value="36" min="6" max="120" step="6" />
+            </label>
+            <div class="form-actions">
+              <button type="submit" class="btn btn-gold" id="btnRunGoalSim">🚀 محاكاة المسار (500 مسار Monte Carlo)</button>
+            </div>
+          </form>
+          <div id="goalSimResults" class="hidden" style="margin-top: 16px;">
+            <div class="kpi-grid" id="goalSimKpiGrid" style="margin-bottom: 14px;"></div>
+            <div id="goalSimChart" class="chart-box-sm"></div>
+            <div class="muted" id="goalSimNote" style="margin-top: 8px; font-size: 0.82rem;"></div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <h3>التشغيلات المحفوظة (Run Provenance)</h3>
+            <button class="btn btn-ghost btn-sm" id="btnReloadBtRuns">↻ تحديث</button>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Run ID</th>
+                  <th>الاستراتيجية</th>
+                  <th>الفريم</th>
+                  <th>الصفقات</th>
+                  <th>الصافي</th>
+                  <th>أقصى تراجع</th>
+                  <th>فترة الثقة 95%</th>
+                  <th>عرض</th>
+                </tr>
+              </thead>
+              <tbody id="btRunsBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 4: RISK & TELEGRAM -->
+      <section class="tab-panel" id="tab-risk">
+        <div class="two-col">
+          <div class="card">
+            <div class="card-header">
+              <h2>🛡️ محرك إدارة المخاطر (Risk Gate)</h2>
+              <div class="btn-row">
+                <button type="button" class="btn btn-ghost btn-sm" onclick="applyRiskPreset('conservative')">🛡️ محافظ 0.5%</button>
+                <button type="button" class="btn btn-gold btn-sm" onclick="applyRiskPreset('personal_balanced')">⚖️ شخصي متوازن 0.75%</button>
+                <button type="button" class="btn btn-ghost btn-sm" onclick="applyRiskPreset('personal_growth')">🚀 نمو 1.0%</button>
+              </div>
+            </div>
+            <form id="riskForm" class="stack-form">
+              <div class="form-grid-2">
+                <label>نسبة المخاطرة لكل صفقة (%)
+                  <input type="number" id="rkRiskPct" step="0.05" min="0.05" max="5" />
+                </label>
+                <label>حجم لوت ثابت (اختياري — اتركه فارغاً للديناميكي)
+                  <input type="number" id="rkFixedLot" step="0.01" min="0.01" max="50" placeholder="ديناميكي" />
+                </label>
+                <label>حد الخسارة اليومي (%) — Kill Switch تلقائي
+                  <input type="number" id="rkDailyLoss" step="0.1" min="0.2" max="20" />
+                </label>
+                <label>حد الخسارة الشهري (%) — Kill Switch تلقائي
+                  <input type="number" id="rkMonthlyLoss" step="0.5" min="0.5" max="30" />
+                </label>
+                <label>أقصى تراجع كلي (%)
+                  <input type="number" id="rkTotalDd" step="0.5" min="1" max="50" />
+                </label>
+                <label>أقصى سبريد مسموح (نقطة)
+                  <input type="number" id="rkMaxSpread" step="1" min="1" max="1000" />
+                </label>
+                <label>أقصى سبريد نسبةً إلى ATR (%)
+                  <input type="number" id="rkMaxSpreadAtr" step="1" min="1" max="100" />
+                </label>
+                <label>أقصى صفقات مفتوحة إجمالاً (Multi-Asset)
+                  <input type="number" id="rkMaxPos" step="1" min="1" max="15" />
+                </label>
+                <label>أقصى صفقات لكل رمز واحد
+                  <input type="number" id="rkMaxPerSym" step="1" min="1" max="5" />
+                </label>
+                <label>بداية جلسة التداول (ساعة UTC)
+                  <input type="number" id="rkSessStart" min="0" max="23" />
+                </label>
+                <label>نهاية جلسة التداول (ساعة UTC)
+                  <input type="number" id="rkSessEnd" min="0" max="23" />
+                </label>
+                <label>هامش أمان حر (%) قبل الدخول
+                  <input type="number" id="rkMarginBuf" step="1" min="0" max="80" />
+                </label>
+                <label>أقصى عمر مسموح للسعر (ثانية — Stale Quote)
+                  <input type="number" id="rkQuoteAge" step="5" min="5" max="3600" />
+                </label>
+                <label>حظر قبل الخبر (دقيقة)
+                  <input type="number" id="rkNewsBefore" step="5" min="0" max="240" />
+                </label>
+                <label>حظر بعد الخبر (دقيقة)
+                  <input type="number" id="rkNewsAfter" step="5" min="0" max="240" />
+                </label>
+              </div>
+
+              <div class="divider"></div>
+              <h3>🛡️ درع الحماية الفوري للحساب الشخصي (v4.0 Shield & Growth)</h3>
+              <div class="form-grid-2">
+                <label>الهدف الشهري للحساب الشخصي (USD)
+                  <input type="number" id="rkMonthlyGoal" step="50" min="50" max="1000000" />
+                </label>
+                <label>إغلاق طارئ على الخسارة العائمة اليومية (%)
+                  <input type="number" id="rkFloatDaily" step="0.25" min="0.5" max="20" />
+                </label>
+                <label>إغلاق طارئ على التراجع العائم الكلي (%)
+                  <input type="number" id="rkFloatTotal" step="0.5" min="1" max="40" />
+                </label>
+                <label>عتبة تقليص المخاطرة عند التراجع (%)
+                  <input type="number" id="rkThrottleDd" step="0.5" min="0.5" max="25" />
+                </label>
+                <label>مضاعف المخاطرة أثناء التقليص (0.5 = النصف)
+                  <input type="number" id="rkThrottleMult" step="0.1" min="0.1" max="1.0" />
+                </label>
+                <label>أقصى مضاعف لمخاطرة الحد الأدنى للعقد (Min-Lot Cap)
+                  <input type="number" id="rkMinLotMult" step="0.1" min="1.2" max="10" />
+                </label>
+              </div>
+              <label class="checkbox-row">
+                <input type="checkbox" id="rkEnableFloatGuard" />
+                <span>تفعيل الإغلاق الطارئ التلقائي عند وصول الخسارة العائمة للحد اليومي/الكلي</span>
+              </label>
+              <label class="checkbox-row">
+                <input type="checkbox" id="rkEnableDdThrottle" />
+                <span>تفعيل تقليص المخاطرة تلقائياً عند التراجع واستعادتها عند القمة الجديدة (DD Throttling)</span>
+              </label>
+              <label class="checkbox-row">
+                <input type="checkbox" id="rkEnableMinLotCap" />
+                <span>تفعيل قفل مخاطرة الحد الأدنى للعقد (يحمي الحساب الصغير من العقود الكبيرة مثل XAGUSD)</span>
+              </label>
+              <label class="checkbox-row">
+                <input type="checkbox" id="rkAutoResumeDemo" />
+                <span>استئناف وضع LIVE تلقائياً بعد إعادة تشغيل السيرفر (لحسابات DEMO فقط — لا يعمل مطلقاً على REAL)</span>
+              </label>
+
+              <div class="divider"></div>
+              <h3>🎯 إدارة الصفقة الذكية (Breakeven & Trailing Stop)</h3>
+              <div class="form-grid-2">
+                <label>تفعيل Breakeven عند مضاعف R:R
+                  <input type="number" id="rkBeRR" step="0.1" min="0.3" max="5" />
+                </label>
+                <label>إزاحة Breakeven فوق الدخول ($)
+                  <input type="number" id="rkBeOffset" step="0.05" min="0" max="10" />
+                </label>
+                <label>بداية Trailing Stop عند ربح ($)
+                  <input type="number" id="rkTrailStart" step="0.5" min="0.5" max="100" />
+                </label>
+                <label>مسافة Trailing Stop ($)
+                  <input type="number" id="rkTrailDist" step="0.5" min="0.5" max="100" />
+                </label>
+              </div>
+
+              <label class="checkbox-row">
+                <input type="checkbox" id="rkEnableBe" />
+                <span>تفعيل نقل الوقف لنقطة الدخول تلقائياً (Auto Breakeven)</span>
+              </label>
+              <label class="checkbox-row">
+                <input type="checkbox" id="rkEnableTrail" />
+                <span>تفعيل الوقف المتحرك تلقائياً (Auto Trailing Stop)</span>
+              </label>
+              <label class="checkbox-row">
+                <input type="checkbox" id="rkFreeMargin" />
+                <span>تفعيل فحص الهامش الحر قبل إرسال الأوامر الحقيقية (Free Margin Check)</span>
+              </label>
+              <label class="checkbox-row">
+                <input type="checkbox" id="rkNewsFilter" />
+                <span>تفعيل فلتر حظر الأخبار القوية للذهب (CPI / FOMC / NFP Blackout)</span>
+              </label>
+              <label class="checkbox-row">
+                <input type="checkbox" id="rkPreventOverlap" />
+                <span>منع تداخل الاستراتيجيات (صفقة واحدة فقط على XAUUSD في نفس الوقت — موصى به وفق GOLD ATLAS)</span>
+              </label>
+              <label class="checkbox-row">
+                <input type="checkbox" id="rkEnableSession" />
+                <span>تفعيل فلتر ساعات الجلسة المحددة أعلاه (UTC)</span>
+              </label>
+              <label class="checkbox-row danger-row">
+                <input type="checkbox" id="rkAllowReal" />
+                <span>⚠️ السماح بوضع LIVE على حساب حقيقي REAL (مغلق افتراضياً للحماية)</span>
+              </label>
+
+              <button type="submit" class="btn btn-gold">💾 حفظ إعدادات المخاطر</button>
+            </form>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <h2>✈️ تنبيهات تيليغرام (Telegram Bot)</h2>
+            </div>
+            <form id="telegramForm" class="stack-form">
+              <label class="checkbox-row">
+                <input type="checkbox" id="tgEnabled" />
+                <span>تفعيل إرسال تنبيهات تيليغرام</span>
+              </label>
+              <label>Bot Token (من @BotFather)
+                <input type="password" id="tgToken" placeholder="123456789:ABCdef..." />
+              </label>
+              <label>Chat ID (معرّف حسابك أو قناتك)
+                <input type="text" id="tgChatId" placeholder="مثال: 987654321" />
+              </label>
+              <label class="checkbox-row">
+                <input type="checkbox" id="tgNotifyTrades" />
+                <span>تنبيه عند فتح وإغلاق الصفقات</span>
+              </label>
+              <label class="checkbox-row">
+                <input type="checkbox" id="tgNotifyKill" />
+                <span>تنبيه فوري عند تفعيل Kill Switch</span>
+              </label>
+              <label class="checkbox-row">
+                <input type="checkbox" id="tgNotifySignals" />
+                <span>تنبيه بكل إشارة جديدة</span>
+              </label>
+
+              <div class="btn-row">
+                <button type="submit" class="btn btn-gold">💾 حفظ إعدادات تيليغرام</button>
+                <button type="button" class="btn btn-ghost" id="btnTestTelegram">📨 إرسال رسالة اختبار</button>
+              </div>
+            </form>
+
+            <div class="divider"></div>
+            <div class="paper-tools">
+              <h3>أدوات المحفظة الورقية (Paper) واختبار Demo الحي</h3>
+              <p class="muted">يمكنك ضبط رصيد المحفظة الورقية إلى \$1,000 أو \$10,000، كما يمكنك تشغيل اختبار تنفيذ حي آمن (0.01 لوت يفتح ويعدّل الوقف ويغلق فوراً) على حساب MT5 DEMO فقط.</p>
+              <div class="btn-row" style="margin-top: 8px;">
+                <button class="btn btn-ghost btn-sm" id="btnResetPaper1000">↺ ضبط Paper على $1,000</button>
+                <button class="btn btn-ghost btn-sm" id="btnResetPaper">↺ ضبط Paper على $10,000</button>
+                <button class="btn btn-gold btn-sm" id="btnDemoSelfTest">🧪 اختبار تنفيذ Demo حي (0.01 لوت)</button>
+              </div>
+              <div id="demoSelfTestOutput" class="modal-box hidden" style="margin-top: 10px;"></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h2>📅 تقويم أخبار الذهب عالية التأثير (News Blackout Calendar)</h2>
+              <span class="muted">يمنع البوت من فتح صفقات جديدة قبل وبعد هذه الأحداث حسب نافذة الحظر المحددة أعلاه</span>
+            </div>
+            <button class="btn btn-ghost btn-sm" id="btnRefreshNewsFeed">🌐 جلب أخبار USD لهذا الأسبوع</button>
+          </div>
+          <form id="newsAddForm" class="form-grid" style="margin-bottom: 14px;">
+            <label>اسم الحدث الاقتصادي
+              <input type="text" id="newsTitle" placeholder="مثال: US CPI Release" required />
+            </label>
+            <label>الوقت بتوقيت UTC (ISO)
+              <input type="datetime-local" id="newsTimeUtc" required />
+            </label>
+            <label>مستوى التأثير
+              <select id="newsImpact">
+                <option value="HIGH">HIGH (يحظر التداول)</option>
+                <option value="MEDIUM">MEDIUM (مراقبة)</option>
+              </select>
+            </label>
+            <div class="form-actions">
+              <button type="submit" class="btn btn-gold btn-sm">➕ إضافة حدث</button>
+            </div>
+          </form>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>الحدث</th>
+                  <th>العملة</th>
+                  <th>التأثير</th>
+                  <th>التوقيت (UTC)</th>
+                  <th>المصدر</th>
+                  <th>حذف</th>
+                </tr>
+              </thead>
+              <tbody id="newsEventsBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 5: TRADES & DECISION JOURNAL -->
+      <section class="tab-panel" id="tab-journal">
+        <div class="card">
+          <div class="card-header">
+            <h2>سجل الصفقات التاريخي (Paper + Live)</h2>
+            <div class="btn-row">
+              <a class="btn btn-ghost btn-sm" href="/api/export/trades.csv" download>⬇️ تصدير CSV</a>
+              <button class="btn btn-ghost btn-sm" id="btnReloadJournal">↻ تحديث السجلات</button>
+            </div>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>التذكرة</th>
+                  <th>الوضع</th>
+                  <th>الرمز</th>
+                  <th>الاستراتيجية</th>
+                  <th>الاتجاه</th>
+                  <th>الحجم</th>
+                  <th>الدخول</th>
+                  <th>الإغلاق</th>
+                  <th>الانزلاق</th>
+                  <th>الربح (USD)</th>
+                  <th>الحالة</th>
+                  <th>السبب</th>
+                </tr>
+              </thead>
+              <tbody id="tradesHistoryBody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h2>📜 سجل القرارات — GOLD ATLAS Decision Journal</h2>
+              <span class="muted">يوثّق كل تقييم بما فيه قرارات الامتناع (ABSTAIN) والرفض من محرك المخاطر (RISK_BLOCKED)</span>
+            </div>
+            <a class="btn btn-ghost btn-sm" href="/api/export/journal.csv" download>⬇️ تصدير CSV</a>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>الوقت (UTC)</th>
+                  <th>الوضع</th>
+                  <th>الرمز</th>
+                  <th>الاستراتيجية</th>
+                  <th>القرار</th>
+                  <th>Bid / Ask</th>
+                  <th>السبريد</th>
+                  <th>المخاطر</th>
+                  <th>التفاصيل وشرط الإبطال</th>
+                </tr>
+              </thead>
+              <tbody id="journalBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- LIVE Mode Confirmation Modal -->
+  <div class="modal-backdrop hidden" id="liveModal">
+    <div class="modal">
+      <h2>⚡ تأكيد تفعيل التداول الآلي (LIVE)</h2>
+      <p id="liveModalDesc">سيبدأ البوت بإرسال أوامر حقيقية مباشرة إلى منصة MetaTrader 5 المتصلة حالياً.</p>
+      <div class="modal-box" id="liveModalAccountInfo"></div>
+      <div class="btn-row">
+        <button class="btn btn-danger" id="btnConfirmLive">نعم، فعّل وضع LIVE الآن</button>
+        <button class="btn btn-ghost" id="btnCancelLive">إلغاء</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>
